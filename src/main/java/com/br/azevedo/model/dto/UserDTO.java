@@ -1,6 +1,7 @@
 package com.br.azevedo.model.dto;
 
 import com.br.azevedo.model.enums.PerfilEnum;
+import com.br.azevedo.model.enums.SistemaEnum;
 import com.br.azevedo.model.enums.UserStatusEnum;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.Email;
@@ -14,6 +15,7 @@ import lombok.Setter;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Set;
 
 @Setter
 @Getter
@@ -43,6 +45,8 @@ public class UserDTO implements Serializable {
 	private UserStatusEnum status;
 
 	private List<PerfilEnum> perfis;
+
+	private Set<SistemaEnum> sistemas;
 
 	private String photo;
 
