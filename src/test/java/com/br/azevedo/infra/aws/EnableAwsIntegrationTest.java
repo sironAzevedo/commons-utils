@@ -45,7 +45,7 @@ class EnableAwsIntegrationTest {
                     // S3 & SQS ativos
                     assertThat(context).hasSingleBean(S3Client.class);
                     assertThat(context).hasSingleBean(SqsAsyncClient.class);
-                    assertThat(context).hasSingleBean(SqsClient.class);
+                    assertThat(context).doesNotHaveBean(SqsClient.class);
                     assertThat(context).hasSingleBean(com.br.azevedo.infra.aws.s3.AwsS3StorageService.class);
 
                     // Outros serviços inativos
@@ -56,6 +56,25 @@ class EnableAwsIntegrationTest {
                     assertThat(context).doesNotHaveBean(com.br.azevedo.infra.aws.ssm.AwsParameterStoreService.class);
                     assertThat(context).doesNotHaveBean(SecretsManagerClient.class);
                     assertThat(context).doesNotHaveBean(DynamoDbClient.class);
+                });
+    }
+
+    @Test
+    @DisplayName("Deve registrar SqsClient síncrono quando explicitamente habilitado via cloud.aws.sqs.sync-client.enabled=true")
+    void shouldRegisterSyncSqsClientWhenExplicitlyEnabled() {
+        contextRunner
+                .withPropertyValues(
+                        "cloud.aws.region.static=sa-east-1",
+                        "cloud.aws.credentials.access-key=dummy-key",
+                        "cloud.aws.credentials.secret-key=dummy-secret",
+                        "cloud.aws.services=sqs",
+                        "cloud.aws.sqs.sync-client.enabled=true",
+                        "cloud.aws.endpoint=http://localhost:4566"
+                )
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(SqsAsyncClient.class);
+                    assertThat(context).hasSingleBean(SqsClient.class);
                 });
     }
 

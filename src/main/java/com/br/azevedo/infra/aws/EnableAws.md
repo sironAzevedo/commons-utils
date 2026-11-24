@@ -78,7 +78,7 @@ cloud:
 | :--- | :--- | :--- |
 | **S3** | `s3`, `storage`, `s3client` | `software.amazon.awssdk.services.s3.S3Client` |
 | **S3 Presigner** | `s3presigner`, `s3-presigner`, `s3_presigner`, `presigner` | `software.amazon.awssdk.services.s3.presigner.S3Presigner` |
-| **SQS** | `sqs`, `sqsasync`, `queue` | `software.amazon.awssdk.services.sqs.SqsAsyncClient`<br>`software.amazon.awssdk.services.sqs.SqsClient` |
+| **SQS** | `sqs`, `sqsasync`, `queue` | `software.amazon.awssdk.services.sqs.SqsAsyncClient` *(padrão, Netty NIO tunado)*<br>`software.amazon.awssdk.services.sqs.SqsClient` *(opcional, via `cloud.aws.sqs.sync-client.enabled=true`)* |
 | **SNS** | `sns`, `snsasync`, `notification` | `software.amazon.awssdk.services.sns.SnsClient`<br>`software.amazon.awssdk.services.sns.SnsAsyncClient` |
 | **SSM (Parameter Store)** | `ssm`, `parameter-store`, `parameterstore` | `software.amazon.awssdk.services.ssm.SsmClient` |
 | **Secrets Manager** | `secretsmanager`, `secrets-manager`, `sm` | `software.amazon.awssdk.services.secretsmanager.SecretsManagerClient` |

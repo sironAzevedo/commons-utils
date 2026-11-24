@@ -4,6 +4,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -12,6 +13,11 @@ import com.br.azevedo.infra.aws.s3.AwsS3StorageServiceImpl;
 import com.br.azevedo.infra.aws.ssm.AwsParameterStoreService;
 import com.br.azevedo.infra.aws.ssm.AwsParameterStoreServiceImpl;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.core.retry.RetryPolicy;
+import software.amazon.awssdk.core.retry.backoff.FullJitterBackoffStrategy;
+import software.amazon.awssdk.http.async.SdkAsyncHttpClient;
+import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClientBuilder;
@@ -33,6 +39,7 @@ import software.amazon.awssdk.services.ssm.SsmClient;
 import software.amazon.awssdk.services.ssm.SsmClientBuilder;
 
 import java.net.URI;
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -80,11 +87,26 @@ public class AWSInfraConfig {
         return Region.of(awsProperties.getResolvedRegion());
     }
 
+    private boolean isCustomEndpoint(URI endpoint) {
+        if (endpoint == null) {
+            return false;
+        }
+        String host = endpoint.getHost();
+        if (host == null || host.isBlank()) {
+            return !endpoint.toString().toLowerCase().contains("amazonaws.com");
+        }
+        return !host.toLowerCase().contains("amazonaws.com");
+    }
+
     private URI getEndpointOverride(AwsServiceType serviceType) {
         String endpoint = awsProperties.getResolvedEndpoint(serviceType);
         if (endpoint != null && !endpoint.isBlank()) {
             try {
-                return URI.create(endpoint.trim());
+                URI uri = URI.create(endpoint.trim());
+                if (isCustomEndpoint(uri)) {
+                    return uri;
+                }
+                log.info("Ignorando endpointOverride [{}] para o serviço [{}] pois é um endpoint padrão da AWS.", endpoint, serviceType);
             } catch (Exception ex) {
                 log.error("Erro ao converter endpoint '{}' para URI: {}", endpoint, ex.getMessage());
             }
@@ -153,10 +175,37 @@ public class AWSInfraConfig {
     @ConditionalOnAwsService(AwsServiceType.SQS)
     @ConditionalOnMissingBean(SqsAsyncClient.class)
     public SqsAsyncClient sqsAsyncClient() {
-        log.info("Configurando o SqsAsyncClient para a região [{}]", getRegion());
+        log.info("Configurando o SqsAsyncClient para a região [{}] com NettyNioAsyncHttpClient tunado", getRegion());
+
+        SdkAsyncHttpClient httpClient = NettyNioAsyncHttpClient.builder()
+                .maxConcurrency(16)
+                .maxPendingConnectionAcquires(100)
+                .connectionTimeout(Duration.ofSeconds(10))
+                .connectionAcquisitionTimeout(Duration.ofSeconds(15))
+                .readTimeout(Duration.ofSeconds(35))
+                .writeTimeout(Duration.ofSeconds(15))
+                .connectionMaxIdleTime(Duration.ofSeconds(30))
+                .useIdleConnectionReaper(true)
+                .tcpKeepAlive(true)
+                .build();
+
+        ClientOverrideConfiguration overrideConfig = ClientOverrideConfiguration.builder()
+                .apiCallAttemptTimeout(Duration.ofSeconds(30))
+                .apiCallTimeout(Duration.ofSeconds(60))
+                .retryPolicy(RetryPolicy.builder()
+                        .numRetries(3)
+                        .backoffStrategy(FullJitterBackoffStrategy.builder()
+                                .baseDelay(Duration.ofMillis(500))
+                                .maxBackoffTime(Duration.ofSeconds(10))
+                                .build())
+                        .build())
+                .build();
+
         SqsAsyncClientBuilder builder = SqsAsyncClient.builder()
                 .region(getRegion())
-                .credentialsProvider(awsCredentialsProvider);
+                .credentialsProvider(awsCredentialsProvider)
+                .httpClient(httpClient)
+                .overrideConfiguration(overrideConfig);
 
         URI endpoint = getEndpointOverride(AwsServiceType.SQS);
         if (endpoint != null) {
@@ -169,9 +218,10 @@ public class AWSInfraConfig {
 
     @Bean
     @ConditionalOnAwsService(AwsServiceType.SQS)
+    @ConditionalOnProperty(name = "cloud.aws.sqs.sync-client.enabled", havingValue = "true")
     @ConditionalOnMissingBean(SqsClient.class)
     public SqsClient sqsClient() {
-        log.info("Configurando o SqsClient síncrono para a região [{}]", getRegion());
+        log.info("Configurando o SqsClient síncrono para a região [{}] (sob demanda)", getRegion());
         SqsClientBuilder builder = SqsClient.builder()
                 .region(getRegion())
                 .credentialsProvider(awsCredentialsProvider);

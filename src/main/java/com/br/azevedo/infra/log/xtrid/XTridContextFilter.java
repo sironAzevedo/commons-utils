@@ -27,10 +27,15 @@ public class XTridContextFilter implements Filter {
         String trid = verificaTRID(httpRequest.getHeader(HEADER_TRID));
         httpResponse.setHeader(HEADER_TRID, trid);
 
-        MDC.put(HEADER_TRID, trid);
-        MDC.put("transaction.id", "[transactionID - " + trid + "]");
+        try {
+            MDC.put(HEADER_TRID, trid);
+            MDC.put("transaction.id", "[transactionID - " + trid + "]");
 
-        chain.doFilter(request, response);
+            chain.doFilter(request, response);
+        } finally {
+            MDC.remove(HEADER_TRID);
+            MDC.remove("transaction.id");
+        }
     }
 
     private String verificaTRID(String trid) throws UnsupportedEncodingException {

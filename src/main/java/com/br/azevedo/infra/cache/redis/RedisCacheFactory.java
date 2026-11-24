@@ -45,8 +45,10 @@ public class RedisCacheFactory extends AbstractCacheConfig implements CachingCon
     public LettuceConnectionFactory redisConnectionFactory(CacheProperties cacheProperties) {
         RedisProperties redisConfig = cacheProperties.getRedis().getConfig();
 
-        // Configuração do cliente Lettuce (reconexão, etc.)
+        // Configuração do cliente Lettuce (reconexão, limitação de threads Netty para controle de memória off-heap)
         var clientResources = ClientResources.builder()
+                .ioThreadPoolSize(2)
+                .computationThreadPoolSize(2)
                 .reconnectDelay(Delay.constant(Duration.ofSeconds(10)))
                 .build();
 
@@ -56,6 +58,7 @@ public class RedisCacheFactory extends AbstractCacheConfig implements CachingCon
                         .autoReconnect(true)
                         .build())
                 .clientResources(clientResources)
+                .commandTimeout(Duration.ofSeconds(5))
                 .build();
 
         // Configuração do servidor Redis (host, porta, senha)
