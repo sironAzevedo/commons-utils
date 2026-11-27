@@ -84,19 +84,26 @@ public class CacheRepositoryImpl implements ICacheRepository {
 
     @Override
     public void saveCacheByNameAndKey(String cacheName, Object key, Object value, Duration ttl) {
-        Cache cache = cacheManager.getCache(cacheName);
+        String fullKey = cacheName + "::" + key.toString();
+        if (ttl != null && ttl.toMillis() > 0) {
+            if (redisTemplate == null) {
+                log.warn("RedisTemplate não configurado para salvar cache [{}]", cacheName);
+                return;
+            }
+            try {
+                redisTemplate.opsForValue().set(fullKey, value, ttl);
+            } catch (Exception e) {
+                log.debug("Erro ao salvar chave [{}] via RedisTemplate: {}", fullKey, e.getMessage());
+            }
+            return;
+        }
+
+        Cache cache = cacheManager != null ? cacheManager.getCache(cacheName) : null;
         if (cache == null) {
             log.warn("Cache {} não encontrado", cacheName);
             return;
         }
-        String fullKey = cacheName + "::" + key.toString();
-        if (ttl != null && ttl.toMillis() > 0) {
-            // Para TTL personalizado, usar RedisTemplate diretamente
-            redisTemplate.opsForValue().set(fullKey, value, ttl);
-        } else {
-            // Usar o cache padrão (TTL do cache ou sem expiração se ttl for zero/negativo)
-            redisTemplate.opsForValue().set(fullKey, value);
-        }
+        cache.put(key, value);
     }
 
     @Override
